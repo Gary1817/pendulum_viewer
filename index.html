@@ -1,0 +1,860 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Double pendulum chaos viewer</title>
+<meta name="claude:search" content="Interactive viewer for a cart-driven double pendulum experiment: pick one of nine runs, from stick-slip and periodic to chaotic motion, and compare the measured motion with Lagrangian and Hamiltonian simulations. Shows time traces, phase portraits, Poincaré sections, frequency spectra and Lyapunov exponents, with an animation that plays the run.">
+<!-- Plotly.js draws every figure and exports PNG / SVG -->
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<!-- offline: put plotly.min.js next to this file and it is used when the CDN cannot be reached -->
+<script>window.Plotly || document.write('<script src="plotly.min.js"><\/script>');</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Fira+Sans:wght@400;500;700&display=swap">
+<style>
+  /* Minimalism & Swiss Style: white page, black rules, one blue accent, no shadows or radii. */
+  :root {
+    --ink:#111; --muted:#555; --line:#d9d9d9; --rk:#1f5fa8;
+    --sans:"Fira Sans",sans-serif;
+    --mono:"Fira Code",monospace;
+  }
+  * { box-sizing:border-box; }
+  html { background:#fff; color-scheme:light; }
+  body { margin:0 auto; max-width:1520px; padding:0 40px 64px; font:400 15px/1.6 var(--sans); color:var(--ink); }
+
+  header { padding:36px 0 28px; display:flex; flex-wrap:wrap; align-items:center; gap:12px 14px; }
+  header h1 { flex:1 0 100%; margin:0 0 12px; font-size:48px; line-height:1.1; font-weight:700; }
+  header label { font-size:14px; color:var(--muted); }
+  #drop { position:relative; padding:9px 14px; color:var(--ink); border:1px dashed #767676; transition:background .2s, border-color .2s; }
+  #drop.over { border:1px solid var(--rk); background:#eaf1f9; color:var(--rk); }
+  /* the native control's text follows the browser language, so only .pick is shown */
+  #file { position:absolute; width:1px; height:1px; opacity:0; }
+  .pick { display:inline-block; margin-left:6px; padding:3px 10px; font-weight:500; border:1px solid var(--ink); cursor:pointer; transition:background .2s, color .2s; }
+  .pick:hover { color:#fff; background:var(--rk); border-color:var(--rk); }
+  #file:focus-visible + .pick { outline:2px solid var(--rk); outline-offset:2px; }
+  select { margin-left:6px; padding:8px; font:500 14px var(--mono); color:var(--ink); background:#fff; border:1px solid #767676; border-radius:0; }
+  button { padding:7px 14px; font:500 14px var(--sans); color:var(--ink); background:#fff;
+    border:1px solid var(--ink); border-radius:0; cursor:pointer; transition:background .2s, color .2s; }
+  #exportAllPng { color:#fff; background:var(--ink); }
+  button:hover, #exportAllPng:hover { color:#fff; background:var(--rk); border-color:var(--rk); }
+  :focus-visible { outline:2px solid var(--rk); outline-offset:2px; }
+  #status { margin-left:auto; font:400 13px var(--mono); color:var(--muted); overflow-wrap:anywhere; }
+  #player { flex:1 0 100%; display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin-top:6px;
+    padding-top:14px; border-top:1px solid var(--line); }
+  #player label { font-size:14px; color:var(--muted); }
+  #playBtn { min-width:96px; }
+  button:disabled { color:#999; border-color:#bbb; background:#fff; cursor:default; }
+  #seek { flex:1 1 280px; accent-color:var(--rk); }
+  #tlabel { font:500 14px var(--mono); min-width:120px; text-align:right; }
+
+  /* each section: title, note and export buttons left, figure right */
+  section { display:grid; grid-template-columns:220px minmax(0,1fr); grid-template-rows:auto 1fr; column-gap:36px;
+    padding:18px 0 36px; border-top:2px solid var(--ink); }
+  section h2 { margin:0; font-size:21px; line-height:1.35; font-weight:700; }
+  section h2 span.btns { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+  .note { margin:16px 0 0; font-size:14px; line-height:1.7; color:var(--muted); }
+  #summary, [id^="p-"] { grid-column:2; grid-row:1/3; min-width:0; }
+
+  table, tbody { display:block; }
+  tbody { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); column-gap:28px; }
+  tr { display:flex; flex-direction:column; gap:2px; padding:10px 0 12px; border-bottom:1px solid var(--line); }
+  tr:last-child { grid-column:1/-1; border-bottom:0; }
+  th { padding:0; text-align:left; font-size:13px; font-weight:400; color:var(--muted); }
+  td { padding:0; font:500 16px/1.5 var(--mono); overflow-wrap:anywhere; }
+  .sci { white-space:nowrap; }
+  sup { font-size:.72em; line-height:0; }
+  tr:nth-child(n+7):nth-child(-n+9) td { color:var(--rk); }
+
+  main .js-plotly-plot text { font-family:var(--sans) !important; }
+  #summary:empty, [id^="p-"]:empty { display:grid; place-items:center; min-height:120px; border:1px solid var(--line); }
+  #summary:empty::before, [id^="p-"]:empty::before { content:"Waiting for data"; color:var(--muted); }
+
+  @media (max-width:1000px) {
+    body { padding:0 16px 40px; }
+    header { padding:24px 0; }
+    header h1 { font-size:36px; }
+    #status { margin-left:0; flex-basis:100%; }
+    section { display:block; overflow-x:auto; }
+    .note { margin:10px 0 14px; }
+    [id^="p-"] { min-width:760px; }
+    #summary { margin-top:10px; }
+  }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+  .noexport .exp, .noexport section h2 span.btns { display:none; }
+</style>
+</head>
+<body>
+<script>if (/claude/.test(location.hostname)) document.documentElement.classList.add("noexport");</script>
+<header>
+  <h1>Double Pendulum Chaos Analysis</h1>
+  <label>Run (cart amplitude) <select id="run"><option value="20261224_001755">1.2 cm, 1.25 Hz: stick-slip</option><option value="20261217_171552">1.2 cm, 0.625 Hz: stick-slip</option><option value="20261217_173242">2.2 cm: periodic</option><option value="20261223_202759">2.6 cm: intermittent chaos</option><option value="20261223_203715">2.8 cm: chaotic</option><option value="20261223_204554">3.1 cm: chaotic</option><option value="20261217_174918">3.3 cm: intermittent chaos</option><option value="20261220_183348">4.3 cm: chaotic</option><option value="20261220_184305" selected>5.6 cm: chaotic</option></select></label>
+  <label id="drop">or drop your own chaos_*.json, <input type="file" id="file" accept=".json"><span class="pick">Choose file</span></label>
+  <label class="exp">Export resolution
+    <select id="scale"><option value="2">2×</option><option value="3" selected>3×</option><option value="4">4×</option></select>
+  </label>
+  <button id="exportAllPng" class="exp">Export all PNG</button>
+  <button id="exportAllSvg" class="exp">Export all SVG</button>
+  <button id="exportAllGif" class="gifbtn exp">Export all GIF</button>
+  <label class="exp">GIF length
+    <select id="gifsec"><option value="5">5 s</option><option value="10" selected>10 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">60 s</option></select>
+  </label>
+  <span id="status">No data loaded</span>
+  <div id="player" aria-label="Animation">
+    <button id="playBtn" disabled>▶ Play</button>
+    <button id="restartBtn" disabled>Restart</button>
+    <button id="allBtn" disabled>Show all</button>
+    <label>Speed <select id="speed"><option value="1">1×</option><option value="5" selected>5×</option><option value="20">20×</option><option value="100">100×</option></select></label>
+    <label>Comparison <select id="cspeed"><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select></label>
+    <label><input type="checkbox" id="allpts" checked> Poincaré: all points from the start</label>
+    <input type="range" id="seek" min="0" max="1" step="0.001" value="1" disabled aria-label="Time">
+    <span id="tlabel">t = —</span>
+  </div>
+</header>
+<main>
+  <section><h2>Summary</h2><div id="summary"></div></section>
+  <section id="s-compare"><h2 id="h-compare-short">Simulation vs experiment: 4 s window<span class="btns"></span></h2>
+    <div class="note">Both start from the experimental initial state, with the measured cart motion. The panel always shows a 4 s window: it stays at 0–4 s while the first seconds are drawn, then slides along with the newest point at the right edge, older data leaving on the left, to the end of the run. It plays in real time unless “Comparison” is set faster. Trajectories of a chaotic system separate within a few periods, so this checks whether they agree over a short time. Angles are within [−π, π]: where a pendulum goes over the top, its curve runs to ±π and continues from the opposite side at the same instant.</div>
+    <div id="p-compare" style="height:420px"></div></section>
+  <section id="s-compare-full"><h2 id="h-compare-full">Whole run: simulation vs experiment<span class="btns"></span></h2>
+    <div class="note">The same comparison over the whole analysed span (at most the --duration of the analysis, 300 s by default). Drag across the plot to zoom into a time range, double-click to zoom out. This figure is not animated.</div>
+    <div id="p-compare-full" style="height:420px"></div></section>
+  <section id="s-phase"><h2>Phase portrait (θ, ω)<span class="btns"></span></h2>
+    <div class="note">ω is the derivative of a smoothing spline fitted to the position. θ₂ and ω₂ are relative to pendulum No. 1. The simulations use the measured cart motion; their start-up is left out.</div>
+    <div id="p-phase" style="height:640px"></div></section>
+  <section id="s-poincare"><h2>Poincaré section (stroboscopic, one point per drive period)<span class="btns"></span></h2>
+    <div class="note" id="poincare-note"></div>
+    <div id="p-poincare" style="height:640px"></div></section>
+  <section id="s-overlay"><h2>Poincaré section: theory over experiment<span class="btns"></span></h2>
+    <div class="note">The same points as above in one plot. In a chaotic run single points cannot match; compare the region they fill. Click a name in the legend to hide or show it.</div>
+    <div id="p-overlay" style="height:520px"></div></section>
+  <section id="s-fft"><h2>Spectrum (FFT): theory over experiment<span class="btns"></span></h2>
+    <div class="note">Power spectra of sin φ₁ and sin φ₂, each divided by its highest peak; φ is the angle from the vertical (φ₁ = θ₁, φ₂ = θ₁ + θ₂). The sine has no jump where a pendulum goes over the top. All three use the same time span and the measured cart motion. Dotted lines: the drive frequency and its multiples. The percentages are the share of the power within 0.02 Hz (or three frequency steps) of those lines: high for periodic motion, low for chaos. Click a name in the legend to hide or show it.</div>
+    <div id="p-fft" style="height:460px"></div></section>
+  <section id="s-lyap"><h2>Lyapunov exponent<span class="btns"></span></h2>
+    <div class="note" id="lyap-note">Left: convergence of the simulated λ_max (Benettin, renormalized every drive period, averaging starts after the transient). Right: Rosenstein mean log divergence of the experimental data; the slope of the red line is λ.</div>
+    <div id="p-lyap" style="height:420px"></div></section>
+  <section id="s-energy"><h2>Energy check (drive and damping off)<span class="btns"></span></h2>
+    <div class="note">A conservative system should conserve energy; the symplectic integrator error should stay bounded and not drift over time.</div>
+    <div id="p-energy" style="height:380px"></div></section>
+</main>
+
+<script>
+const C = { exp: "#333333", rk: "#1f5fa8", sy: "#c2611f", fit: "#c0392b" };
+const FONT = { family: '"Fira Sans","Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif', size: 13 };
+const PLOTS = [
+  { id: "p-compare",  sec: "s-compare",  name: "compare_first",  w: 1200, h: 420 },
+  { id: "p-compare-full", sec: "s-compare-full", name: "compare_full", w: 1200, h: 420 },
+  { id: "p-phase",    sec: "s-phase",    name: "phase_portrait", w: 1200, h: 640 },
+  { id: "p-poincare", sec: "s-poincare", name: "poincare_section", w: 1200, h: 640 },
+  { id: "p-overlay",  sec: "s-overlay",  name: "poincare_overlay", w: 1200, h: 520 },
+  { id: "p-fft",      sec: "s-fft",      name: "spectrum_fft", w: 1200, h: 460 },
+  { id: "p-lyap",     sec: "s-lyap",     name: "lyapunov", w: 1200, h: 420 },
+  { id: "p-energy",   sec: "s-energy",   name: "energy_check", w: 1200, h: 380 },
+];
+let DATA = null, STEM = "chaos";
+
+function baseLayout(extra) {
+  return Object.assign({
+    font: FONT, paper_bgcolor: "#fff", plot_bgcolor: "#fff",
+    margin: { l: 64, r: 18, t: 34, b: 52 },
+    legend: { orientation: "h", x: 0, y: 1.12, font: { size: 12 } },
+  }, extra);
+}
+function ax(title, extra) {
+  return Object.assign({ title: { text: title, standoff: 6 }, showline: true, linecolor: "#444",
+    ticks: "outside", zeroline: false, showgrid: false, mirror: false }, extra || {});
+}
+const fmt = (v, d = 3) => (v === null || v === undefined) ? "—" : Number(v).toFixed(d);
+const sci = v => { const [m, e] = Number(v).toExponential(2).split("e"); return +e ? `<span class="sci">${m} × 10<sup>${+e}</sup></span>` : m; };
+
+// ---------------------------------------------------------------- summary
+function drawSummary(d) {
+  const s = d.summary, dr = d.drive, p = d.params;
+  const rows = [
+    ["File", d.file],
+    ["Drive frequency f", fmt(s.drive_f_Hz, 4) + " Hz"],
+    ["Drive amplitude A₁ / A₂", fmt(dr.A1_mm, 1) + " mm / " + fmt(dr.A2_mm, 1) + " mm"],
+    ["Drive model", d.drive_model === "measured" ? "Measured (phase measured per revolution, simulation uses the mean period)" : "Sinusoidal"],
+    ["Experiment length / section points", fmt(d.experiment.span_s, 1) + " s / " + d.experiment.n_section],
+    ["Simulation length", s.n_periods_simulated + " drive periods (first " + d.rk45.transient_periods + " dropped from section)"],
+    ["λ_max RK45 (rtol 10<sup>-9</sup> / 10<sup>-10</sup>)", fmt(s.lambda_rk45) + " / " + fmt(s["lambda_rk45_rtol_x0.1"]) + " s⁻¹"],
+    ["λ_max symplectic (h / h÷2)", fmt(s.lambda_symplectic) + " / " + fmt(s.lambda_symplectic_h_half) + " s⁻¹"],
+    ["λ experiment (Rosenstein)", fmt(s.lambda_experiment) + " s⁻¹"],
+    ["Energy error: RK45 final / symplectic max", sci(s.energy_rel_err_end_rk45) + " / " + sci(s.energy_rel_err_max_symplectic)],
+    ["Parameters (q = 1)", `a=${fmt(p.a,4)}  b=L₁=${fmt(p.b,4)} m  c=${fmt(p.c,4)}  p=${fmt(p.p,4)}  c₁=${fmt(p.c1,4)}  c₂=${fmt(p.c2,4)}` +
+      (p.cf1 !== undefined ? `  Coulomb friction cf₁=${fmt(p.cf1,4)}  cf₂=${fmt(p.cf2,4)} (ε=${fmt(p.eps_w,2)} rad/s)` : "")],
+  ];
+  document.getElementById("summary").innerHTML =
+    "<table>" + rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join("") + "</table>";
+}
+
+// ---------------------------------------------------------------- figures
+// Angles come wrapped to [-π, π). To keep every curve inside the ±π boundaries and
+// still draw all of it, a crossing over the top is drawn up to the boundary (the
+// crossing point is interpolated in time), then continued from the opposite
+// boundary at the same instant: nothing is cut off and no vertical stroke appears.
+function unwrap(y) {
+  const out = new Array(y.length); let off = 0;
+  for (let i = 0; i < y.length; i++) {
+    if (i > 0) { const d = y[i] - y[i - 1]; if (d > Math.PI) off -= 2 * Math.PI; else if (d < -Math.PI) off += 2 * Math.PI; }
+    out[i] = y[i] + off;
+  }
+  return out;
+}
+function wrapToBoundary(t, y) {
+  const u = unwrap(y), X = [], Y = [], T = [];
+  const wrapv = v => ((v + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+  for (let i = 0; i < u.length; i++) {
+    if (i > 0) {
+      const a = u[i - 1], b = u[i];
+      // boundaries π + 2πm lying between a and b, in the order they are crossed
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      const m0 = Math.ceil((lo - Math.PI) / (2 * Math.PI)), m1 = Math.floor((hi - Math.PI) / (2 * Math.PI));
+      const ms = []; for (let m = m0; m <= m1; m++) ms.push(m);
+      if (b < a) ms.reverse();
+      for (const m of ms) {
+        const B = Math.PI + 2 * Math.PI * m;
+        if (B === a || B === b) continue;
+        const tc = t[i - 1] + (t[i] - t[i - 1]) * (B - a) / (b - a);
+        const up = b > a;
+        X.push(tc); Y.push(up ? Math.PI : -Math.PI); T.push(tc);     // reach the boundary
+        X.push(null); Y.push(null); T.push(tc);
+        X.push(tc); Y.push(up ? -Math.PI : Math.PI); T.push(tc);     // re-enter from the other side
+      }
+    }
+    X.push(t[i]); Y.push(wrapv(u[i])); T.push(t[i]);
+  }
+  return [X, Y, T];
+}
+// Axis limits follow the data (5 % padding, the same for the panels compared side by
+// side); an angle axis never extends past ±π, and uses π ticks when it spans most of it.
+function dataRange(arrays) {
+  let lo = Infinity, hi = -Infinity;
+  for (const a of arrays) for (const v of a) { if (v === null || !isFinite(v)) continue; if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (!isFinite(lo)) return [-1, 1];
+  const pad = 0.05 * (hi - lo || Math.abs(hi) || 1);
+  return [lo - pad, hi + pad];
+}
+function angleAxis(arrays) {
+  let [lo, hi] = dataRange(arrays);
+  lo = Math.max(lo, -Math.PI); hi = Math.min(hi, Math.PI);
+  const o = { range: [lo, hi] };
+  if (hi - lo > 2.5) Object.assign(o, { tickvals: [-Math.PI, -Math.PI / 2, 0, Math.PI / 2, Math.PI],
+    ticktext: ["−π", "−π/2", "0", "π/2", "π"] });
+  return o;
+}
+function compareTraces(c, n, animated) {
+  // traces of the first n samples; `animated` adds the time of each point (_t)
+  const tr = [], yr = {}, t = c.t.slice(0, n);
+  [["theta1", "x", "y"], ["theta2", "x2", "y2"]].forEach(([k, xa, ya], i) => {
+    yr[k] = angleAxis(["experiment", "rk45", "symplectic"].map(src => c[src][k].slice(0, n)));
+    [["experiment", "Experiment", C.exp, "solid", 2.2], ["rk45", "Lagrangian · RK45", C.rk, "solid", 1.4],
+     ["symplectic", "Hamiltonian · symplectic", C.sy, "dash", 1.4]].forEach(([src, nm, col, dash, w]) => {
+      const [X, Y, Tt] = wrapToBoundary(t, c[src][k].slice(0, n));
+      // long recordings (tens of thousands of points) are drawn with WebGL,
+      // which draws dashed lines badly, so those use solid lines
+      const gl = X.length > 20000;
+      const trace = { x: X, y: Y, xaxis: xa, yaxis: ya, type: gl ? "scattergl" : "scatter",
+        mode: "lines", name: nm, connectgaps: false, opacity: gl && src !== "experiment" ? 0.8 : 1,
+        legendgroup: src, showlegend: i === 0, line: { color: col, dash: gl ? "solid" : dash, width: w } };
+      if (animated) trace._t = Tt;
+      tr.push(trace);
+    });
+  });
+  return { tr, yr, t };
+}
+function drawCompare(d) {
+  const c = d.compare, shortS = d.compare_short_s || 4;
+  const nShort = upperBound(c.t, shortS), nAll = c.t.length;
+  document.getElementById("h-compare-short").firstChild.textContent = `Simulation vs experiment: ${fmt(shortS, 0)} s window sliding to ${fmt(c.t[nAll - 1], 0)} s`;
+  document.getElementById("h-compare-full").firstChild.textContent =
+    `Whole run (${fmt(c.t[nAll - 1], 0)} s): simulation vs experiment`;
+  const S = compareTraces(c, nAll, true), F = compareTraces(c, nAll, false);
+  COMPARE = { short: shortS, tend: c.t[nAll - 1] };   // y axes: range of the whole run
+
+  const lay = (G, x1) => baseLayout({ grid: { rows: 1, columns: 2, pattern: "independent" },
+    xaxis: ax("Time (s)", { range: [0, x1] }), xaxis2: ax("Time (s)", { range: [0, x1] }),
+    yaxis: ax("θ₁ (rad)", G.yr.theta1), yaxis2: ax("θ₂ (rad)", G.yr.theta2) });
+  return Promise.all([
+    Plotly.react("p-compare", S.tr, lay(S, shortS), { displaylogo: false, responsive: true }),
+    Plotly.react("p-compare-full", F.tr, lay(F, c.t[nAll - 1]), { displaylogo: false, responsive: true }),
+  ]);
+}
+
+// time of each section point; the simulations' clock starts at their first kept point,
+// so no panel stays empty while the transient (which is not drawn) would be running
+function sectionTime(d, src) {
+  const S = d[src].section, T = 1 / d.drive.f_Hz, t = S.t || S.theta1.map((_, j) => j * T);
+  return src === "experiment" || !t.length ? t : t.map(v => v - t[0]);
+}
+// Phase portrait of a simulation. The stored long run keeps a whole number of points per
+// drive cycle, so a periodic run would show the same few dots over and over. The comparison
+// run (measured cart motion, every 0.01 s) fills the whole loop; its start-up is left out.
+const PHASE = {};
+function phaseData(d, src) {
+  if (src === "experiment") return d.experiment;
+  if (PHASE.d !== d) { PHASE.d = d; PHASE.rk45 = PHASE.symplectic = null; }
+  if (PHASE[src]) return PHASE[src];
+  const c = d.compare, t = c.t, n = t.length, t0 = (d[src].transient_periods || 0) / d.drive.f_Hz;
+  if (n < 1000 || t[n - 1] < t0 + 20 / d.drive.f_Hz || t[1] - t[0] > 0.02) return PHASE[src] = d[src];
+  const h = (t[n - 1] - t[0]) / (n - 1), k0 = Math.max(2, upperBound(t, t0)), out = { t: [], theta1: [], theta2: [], omega1: [], omega2: [] };
+  for (let i = k0; i < n - 2; i++) out.t.push(t[i] - t[k0]);
+  for (const j of ["1", "2"]) {
+    const y = c[src]["theta" + j], u = unwrap(y);
+    for (let i = k0; i < n - 2; i++) {
+      out["theta" + j].push(y[i]);
+      out["omega" + j].push((u[i - 2] - 8 * u[i - 1] + 8 * u[i + 1] - u[i + 2]) / (12 * h));
+    }
+  }
+  return PHASE[src] = out;
+}
+function grid23(d, kind) {
+  // rows: (theta1, omega1), (theta2, omega2); cols: experiment, rk45, symplectic
+  const cols = [["experiment", "Experiment", C.exp], ["rk45", "Lagrangian · RK45", C.rk], ["symplectic", "Hamiltonian · symplectic", C.sy]];
+  const rows = [["theta1", "omega1", "θ₁ (rad)", "ω₁ (rad/s)"], ["theta2", "omega2", "θ₂ (rad)", "ω₂ (rad/s)"]];
+  const tr = [], lay = baseLayout({ grid: { rows: 2, columns: 3, pattern: "independent" }, showlegend: false,
+    margin: { l: 64, r: 18, t: 40, b: 52 }, annotations: [] });
+  let k = 0;
+  rows.forEach(([th, om, thl, oml], ri) => {
+    cols.forEach(([src, label, col], ci) => {
+      k++;
+      const xa = "x" + (k === 1 ? "" : k), ya = "y" + (k === 1 ? "" : k);
+      const S = kind === "section" ? d[src].section : phaseData(d, src);
+      // time of each point: the run's own clock (sections: the time of each strobe)
+      const tt = kind === "section"
+        ? sectionTime(d, src)
+        : S.t;
+      tr.push({ x: S[th], y: S[om], _t: tt, xaxis: xa, yaxis: ya, type: "scattergl", mode: "markers",
+        marker: { color: col, size: kind === "section" ? 3.5 : 1.6, opacity: kind === "section" ? 0.85 : 0.35 },
+        hovertemplate: `${thl}=%{x:.3f}<br>${oml}=%{y:.3f}<extra>${label}</extra>` });
+      lay["xaxis" + (k === 1 ? "" : k)] = ax(thl, angleAxis(cols.map(([s2]) => (kind === "section" ? d[s2].section : phaseData(d, s2))[th])));
+      lay["yaxis" + (k === 1 ? "" : k)] = ax(ci === 0 ? oml : "");
+      if (ri === 0) {
+        const n = kind === "section" ? d[src].n_section : null;
+        lay.annotations.push({ text: `<b>${label}</b>` + (n !== null ? `  n = ${n}` : ""), showarrow: false,
+          xref: xa + " domain", yref: ya + " domain", x: 0, y: 1.13, xanchor: "left", font: { size: 13 } });
+      }
+    });
+  });
+  // omega follows the data too, on one scale for the three columns of a row
+  rows.forEach(([th, om], ri) => {
+    const r = dataRange(cols.map(([src]) => (kind === "section" ? d[src].section : phaseData(d, src))[om]));
+    for (let ci = 0; ci < 3; ci++) { const k2 = ri * 3 + ci + 1; lay["yaxis" + (k2 === 1 ? "" : k2)].range = r; }
+  });
+  return { tr, lay };
+}
+
+function drawPhase(d) { const g = grid23(d, "phase"); return Plotly.react("p-phase", g.tr, g.lay, { displaylogo: false, responsive: true }); }
+function drawPoincare(d) {
+  const g = grid23(d, "section");
+  const phaseText = d.drive_model === "measured"
+    ? `Section: drive phase in each revolution = ${fmt(d.section_phase_rad, 2)} rad (0 = cart passing its mean position toward +x, same definition for experiment and simulation)`
+    : `Section phase Ωt + φ₁ = ${fmt(d.section_phase_rad, 2)} rad`;
+  document.getElementById("poincare-note").textContent =
+    `${phaseText}; f = ${fmt(d.drive.f_Hz, 4)} Hz, A₁ = ${fmt(d.drive.A1_mm, 1)} mm. ` +
+    `The first ${d.rk45.transient_periods} periods of the simulation are dropped as transient; the experiment has only ${d.experiment.n_section} periods, so it has few points.`;
+  return Plotly.react("p-poincare", g.tr, g.lay, { displaylogo: false, responsive: true });
+}
+
+// experiment and both simulations in the same axes: filled dots = measured, open marks = theory
+function drawOverlay(d) {
+  const srcs = [["experiment", "Experiment", C.exp, "circle", 6, 0.75], ["rk45", "Lagrangian · RK45", C.rk, "circle-open", 6.5, 0.9],
+    ["symplectic", "Hamiltonian · symplectic", C.sy, "diamond-open", 7, 0.9]];
+  const tr = [], lay = baseLayout({ grid: { rows: 1, columns: 2, pattern: "independent" } });
+  [["theta1", "omega1", "θ₁ (rad)", "ω₁ (rad/s)", ""], ["theta2", "omega2", "θ₂ (rad)", "ω₂ (rad/s)", "2"]].forEach(([th, om, thl, oml, k], i) => {
+    for (const [src, label, col, symbol, size, opacity] of srcs) {
+      const S = d[src].section;
+      tr.push({ x: S[th], y: S[om], xaxis: "x" + k, yaxis: "y" + k, type: "scatter", mode: "markers", name: `${label} (n = ${d[src].n_section})`,
+        _t: sectionTime(d, src),
+        legendgroup: src, showlegend: i === 0, marker: { color: col, symbol, size, opacity, line: { width: symbol.endsWith("-open") ? 1.2 : 0 } } });
+    }
+    lay["xaxis" + k] = ax(thl, angleAxis(srcs.map(q => d[q[0]].section[th])));
+    lay["yaxis" + k] = ax(oml, { range: dataRange(srcs.map(q => d[q[0]].section[om])) });
+  });
+  return Plotly.react("p-overlay", tr, lay, { displaylogo: false, responsive: true });
+}
+
+// ---- spectrum: mean removed, Hann window, zero-padded radix-2 FFT
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const h = len >> 1, C1 = new Float64Array(h), S1 = new Float64Array(h);
+    for (let k = 0; k < h; k++) { C1[k] = Math.cos(2 * Math.PI * k / len); S1[k] = -Math.sin(2 * Math.PI * k / len); }
+    for (let i = 0; i < n; i += len) for (let k = 0; k < h; k++) {
+      const a = i + k, b = a + h, x = re[b] * C1[k] - im[b] * S1[k], y = re[b] * S1[k] + im[b] * C1[k];
+      re[b] = re[a] - x; im[b] = im[a] - y; re[a] += x; im[a] += y;
+    }
+  }
+}
+function spectrum(t, ang, f0, fmax) {
+  const dt = 0.01, u = unwrap(ang), n = Math.floor((t[t.length - 1] - t[0]) / dt);
+  let N = 1; while (N < n) N <<= 1;
+  const re = new Float64Array(N), im = new Float64Array(N);
+  let mean = 0;
+  for (let i = 0, j = 0; i < n; i++) {                                    // even time steps
+    const x = t[0] + i * dt; while (j < t.length - 2 && t[j + 1] < x) j++;
+    re[i] = Math.sin(u[j] + (u[j + 1] - u[j]) * (x - t[j]) / (t[j + 1] - t[j])); mean += re[i] / n;
+  }
+  for (let i = 0; i < n; i++) re[i] = (re[i] - mean) * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1)));
+  fft(re, im);
+  const df = 1 / (N * dt), tol = Math.max(0.02, 3 / (n * dt)), f = [], p = [];
+  let all = 0, at = 0, top = 0;
+  for (let k = 1; k <= N / 2; k++) {
+    const q = k * df, z = re[k] * re[k] + im[k] * im[k], m = Math.round(q / f0);
+    all += z; if (m >= 1 && Math.abs(q - m * f0) <= tol) at += z;
+    if (z > top) top = z;
+    if (q >= 0.03 && q <= fmax) { f.push(q); p.push(z); }
+  }
+  return { f, p: p.map(z => Math.max(z / top, 1e-12)), share: 100 * at / all };
+}
+const sumAngles = (a, b) => { const B = unwrap(b); return unwrap(a).map((v, j) => v + B[j]); };
+function drawFFT(d) {
+  const c = d.compare, f0 = d.drive.f_Hz, fmax = 6.5, tr = [], srcs = [["experiment", "Experiment", C.exp, 0.55],
+    ["rk45", "Lagrangian · RK45", C.rk, 0.45], ["symplectic", "Hamiltonian · symplectic", C.sy, 0.45]];
+  const lay = baseLayout({ grid: { rows: 1, columns: 2, pattern: "independent" }, margin: { l: 72, r: 18, t: 62, b: 52 },
+    legend: { orientation: "h", x: 0, y: 1.2, font: { size: 12 } }, annotations: [], shapes: [] });
+  ["", "2"].forEach((k, i) => {
+    const share = [];
+    for (const [src, label, col, opacity] of srcs) {
+      const S = spectrum(c.t, i ? sumAngles(c[src].theta1, c[src].theta2) : c[src].theta1, f0, fmax);
+      share.push(`<span style="color:${col}">${fmt(S.share, S.share < 10 ? 1 : 0)} %</span>`);
+      tr.push({ x: S.f, y: S.p, xaxis: "x" + k, yaxis: "y" + k, type: "scatter", mode: "lines", name: label, opacity,
+        legendgroup: src, showlegend: i === 0, line: { color: col, width: 1.1 },
+        hovertemplate: `f=%{x:.3f} Hz<br>%{y:.2e}<extra>${label}</extra>` });
+    }
+    lay["xaxis" + k] = ax("Frequency (Hz)", { range: [0, fmax] });
+    lay["yaxis" + k] = ax(i ? "" : "Relative power", { type: "log", range: [-7, 0.3], dtick: 1, exponentformat: "power" });
+    lay.annotations.push({ text: `<b>sin φ${i ? "₂" : "₁"}</b>  power at the drive multiples: ${share.join(" / ")}`, showarrow: false,
+      xref: `x${k} domain`, yref: `y${k} domain`, x: 0, y: 1.03, xanchor: "left", yanchor: "bottom", font: { size: 13 } });
+    for (let m = 1; m * f0 < fmax; m++) lay.shapes.push({ type: "line", layer: "below", xref: "x" + k, yref: `y${k} domain`,
+      x0: m * f0, x1: m * f0, y0: 0, y1: 1, line: { color: "#999", width: 1, dash: "dot" } });
+  });
+  return Plotly.react("p-fft", tr, lay, { displaylogo: false, responsive: true });
+}
+
+function drawLyap(d) {
+  const L = d.lyapunov, tr = [];
+  [["rk45", "RK45 (rtol 10<sup>-9</sup>)", C.rk, "solid"], ["rk45_rtol_x0.1", "RK45 (rtol 10<sup>-10</sup>)", C.rk, "dot"],
+   ["symplectic", "Symplectic (h)", C.sy, "solid"], ["symplectic_h_half", "Symplectic (h/2)", C.sy, "dot"]].forEach(([k, nm, col, dash]) => {
+    tr.push({ x: L[k].t, y: L[k].lambda, _t: L[k].t, mode: "lines", name: `${nm}: ${fmt(L[k].final)}`,
+      line: { color: col, dash, width: 1.6 } });
+  });
+  const lay = baseLayout({ grid: { rows: 1, columns: 2, pattern: "independent" },
+    xaxis: ax(`Time after transient (${L.rk45.transient_periods ?? 0} periods) (s)`), yaxis: ax("λ_max (s⁻¹)"), xaxis2: ax("k·Δt (s)"), yaxis2: ax("⟨ln d(k)⟩"),
+    annotations: [] });
+  const R = L.experiment_rosenstein;
+  if (R) {
+    tr.push({ x: R.t, y: R.mean_log_d, _t: R.t, xaxis: "x2", yaxis: "y2", mode: "lines", name: "Experiment ⟨ln d⟩",
+      line: { color: C.exp, width: 1.8 } });
+    const [a, b] = R.fit_range_s;
+    tr.push({ x: [a, b], y: [R.intercept + R.slope * a, R.intercept + R.slope * b], _t: [b, b], xaxis: "x2", yaxis: "y2",
+      mode: "lines", name: `Fitted slope λ = ${fmt(R.slope)} s⁻¹`, line: { color: C.fit, width: 2.4 } });
+    lay.annotations.push({ text: `${R.n_pairs} nearest-neighbor pairs`, showarrow: false, xref: "x2 domain", yref: "y2 domain",
+      x: 0.98, y: 0.04, xanchor: "right", font: { size: 12, color: "#555" } });
+  }
+  return Plotly.react("p-lyap", tr, lay, { displaylogo: false, responsive: true });
+}
+
+function drawEnergy(d) {
+  const E = d.energy_check, tr = [];
+  [["rk45", "RK45", C.rk], ["symplectic", "Symplectic", C.sy]].forEach(([k, nm, col]) => {
+    tr.push({ x: E[k].t, y: E[k].rel_err, _t: E[k].t, mode: "lines", name: nm, line: { color: col, width: 1.2 } });
+  });
+  return Plotly.react("p-energy", tr, baseLayout({ margin: { l: 100, r: 18, t: 34, b: 52 }, xaxis: ax("Time (s)"),
+    yaxis: ax("(E − E₀) / |E₀|", { exponentformat: "power", zeroline: true, zerolinecolor: "#bbb",
+      title: { text: "(E − E₀) / |E₀|", standoff: 14 } }) }),
+    { displaylogo: false, responsive: true });
+}
+
+async function drawAll(d) {
+  pause();
+  DATA = d; STEM = (d.file || "chaos").replace(/^data_/, "").replace(/\.csv$/, "");
+  drawSummary(d);
+  await Promise.all([drawCompare(d), drawPhase(d), drawPoincare(d), drawOverlay(d), drawFFT(d), drawLyap(d), drawEnergy(d)]);
+  captureAnim();
+  document.getElementById("status").textContent = "Loaded " + d.file;
+}
+
+// ---------------------------------------------------------------- animation
+// Play draws every figure again from its first point, in time order: each trace
+// carries the time of each of its points (_t). Every panel runs on its own clock
+// (experiment and simulation from their start, λ from the end of the transient,
+// the energy check from 0); the axes stay at the ranges of the full data.
+const PLAYER = { A: 0, Amax: 0, playing: false, last: null };   // A: animation clock (s of wall time at 1×)
+let ANIM = {};
+const speed = () => Number(document.getElementById("speed").value);
+// The comparison runs on its own clock, real time × the "Comparison" setting, and
+// shows a window of the first seconds' width that slides with the newest point.
+// Every other panel runs at the chosen speed.
+let COMPARE = null;
+const cspeed = () => Number(document.getElementById("cspeed").value);
+const compareT = A => Math.min(A * cspeed(), COMPARE.tend);
+const compareLength = () => COMPARE.tend / cspeed();
+const rateOf = id => speed();
+const panelTime = (id, A) => id === "p-compare" && COMPARE ? compareT(A) : A * rateOf(id);
+function compareAxes(T) {
+  const W = Math.min(COMPARE.short, COMPARE.tend), x0 = Math.max(0, T - W);
+  return { "xaxis.range": [x0, x0 + W], "xaxis2.range": [x0, x0 + W] };
+}
+function captureAnim() {
+  ANIM = {};
+  for (const p of PLOTS) {
+    const gd = document.getElementById(p.id);
+    if (!gd || !gd.data) continue;
+    const traces = gd.data.map(tr => ({ x: Array.from(tr.x || []), y: Array.from(tr.y || []),
+      t: tr._t ? Array.from(tr._t) : null }));
+    let tmax = 0;
+    for (const tr of traces) if (tr.t && tr.t.length) tmax = Math.max(tmax, tr.t[tr.t.length - 1]);
+    const fl = gd._fullLayout, upd = {};
+    Object.keys(fl).filter(k => /^[xy]axis\d*$/.test(k)).forEach(k => {
+      upd[k + ".range"] = fl[k].range.slice(); upd[k + ".autorange"] = false; });
+    Plotly.relayout(gd, upd);
+    ANIM[p.id] = { traces, tmax, shown: traces.map(tr => tr.x.length) };
+  }
+  resetClock(true); setTime(PLAYER.A);
+  ["playBtn", "restartBtn", "allBtn", "seek"].forEach(id => document.getElementById(id).disabled = false);
+}
+function animLength() {   // animation-clock length: the slowest panel decides
+  let m = 0;
+  for (const id in ANIM) if (ANIM[id].tmax) m = Math.max(m, id === "p-compare" && COMPARE ? compareLength() : ANIM[id].tmax / rateOf(id));
+  return m;
+}
+function resetClock(atEnd) {
+  PLAYER.Amax = animLength();
+  const seek = document.getElementById("seek");
+  seek.max = PLAYER.Amax; seek.step = PLAYER.Amax / 2000 || 0.001;
+  if (atEnd) PLAYER.A = PLAYER.Amax;
+  seek.value = PLAYER.A; updateLabel();
+}
+function upperBound(a, T) { let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] <= T) lo = m + 1; else hi = m; } return lo; }
+const isSection = id => id === "p-poincare" || id === "p-overlay";
+const allPoints = () => document.getElementById("allpts").checked;      // sections complete during Play
+document.getElementById("allpts").onchange = () => { if (DATA) setTime(PLAYER.A); };
+function setTime(A) {
+  PLAYER.A = Math.max(0, Math.min(A, PLAYER.Amax));
+  for (const id in ANIM) {
+    const Q = ANIM[id], T = isSection(id) && allPoints() ? Infinity : Math.min(panelTime(id, PLAYER.A), Q.tmax || Infinity);
+    const ex = { x: [], y: [] }, exI = [], rx = [], ry = [], rI = [];
+    Q.traces.forEach((tr, i) => {
+      const n = tr.t ? upperBound(tr.t, T) : tr.x.length;
+      if (n < Q.shown[i]) { rx.push(tr.x.slice(0, n)); ry.push(tr.y.slice(0, n)); rI.push(i); }
+      else if (n > Q.shown[i]) { ex.x.push(tr.x.slice(Q.shown[i], n)); ex.y.push(tr.y.slice(Q.shown[i], n)); exI.push(i); }
+      Q.shown[i] = n;
+    });
+    if (rI.length) Plotly.restyle(id, { x: rx, y: ry }, rI);
+    if (exI.length) Plotly.extendTraces(id, ex, exI);
+    if (id === "p-compare" && COMPARE) {
+      const x0 = Math.max(0, T - COMPARE.short);
+      if (Q.lastX0 !== x0) { Q.lastX0 = x0; Plotly.relayout(id, compareAxes(T)); }
+    }
+  }
+  document.getElementById("seek").value = PLAYER.A;
+  updateLabel();
+}
+function updateLabel() {
+  if (!PLAYER.Amax) { document.getElementById("tlabel").textContent = "t = —"; return; }
+  const sh = ANIM["p-compare"] && COMPARE ? Math.min(compareT(PLAYER.A), ANIM["p-compare"].tmax) : 0;
+  document.getElementById("tlabel").textContent = `t = ${(PLAYER.A * speed()).toFixed(1)} s  ·  comparison ${sh.toFixed(1)} s`;
+}
+function tick(ts) {
+  if (!PLAYER.playing) return;
+  if (PLAYER.last !== null) setTime(PLAYER.A + (ts - PLAYER.last) / 1000);
+  PLAYER.last = ts;
+  if (PLAYER.A >= PLAYER.Amax) { pause(); return; }
+  requestAnimationFrame(tick);
+}
+function play() {
+  if (!DATA) return;
+  if (PLAYER.A >= PLAYER.Amax) setTime(0);
+  PLAYER.playing = true; PLAYER.last = null;
+  document.getElementById("playBtn").textContent = "❚❚ Pause";
+  requestAnimationFrame(tick);
+}
+function pause() {
+  PLAYER.playing = false;
+  const b = document.getElementById("playBtn"); if (b) b.textContent = "▶ Play";
+}
+document.getElementById("speed").onchange = () => {   // keep the long panels where they are
+  const tLong = PLAYER.A * Number(document.getElementById("speed").dataset.prev || 5);
+  document.getElementById("speed").dataset.prev = speed();
+  PLAYER.A = tLong / speed(); resetClock(false); setTime(PLAYER.A);
+};
+document.getElementById("speed").dataset.prev = 5;
+document.getElementById("cspeed").onchange = () => { resetClock(false); setTime(PLAYER.A); };
+document.getElementById("playBtn").onclick = () => PLAYER.playing ? pause() : play();
+document.getElementById("restartBtn").onclick = () => { pause(); setTime(0); play(); };
+document.getElementById("allBtn").onclick = () => { pause(); setTime(PLAYER.Amax); };
+document.getElementById("seek").oninput = e => { pause(); setTime(Number(e.target.value)); };
+
+// ---------------------------------------------------------------- export
+function exportOne(p, format) {
+  const scale = Number(document.getElementById("scale").value);
+  return Plotly.downloadImage(p.id, { format, width: p.w, height: p.h, scale: format === "png" ? scale : 1,
+    filename: `${p.name}_${STEM}` });
+}
+async function exportAll(format) {
+  if (!DATA) return;
+  for (const p of PLOTS) { await exportOne(p, format); await new Promise(r => setTimeout(r, 400)); }
+}
+PLOTS.forEach(p => {
+  const box = document.querySelector(`#${p.sec} .btns`);
+  for (const f of ["png", "svg"]) {
+    const b = document.createElement("button"); b.textContent = f.toUpperCase();
+    b.onclick = () => DATA && exportOne(p, f); box.appendChild(b);
+  }
+  const g = document.createElement("button"); g.textContent = "GIF"; g.className = "gifbtn";
+  g.onclick = () => exportGif([p]); box.appendChild(g);
+});
+document.getElementById("exportAllPng").onclick = () => exportAll("png");
+document.getElementById("exportAllSvg").onclick = () => exportAll("svg");
+
+// ---------------------------------------------------------------- GIF export
+// The axes, titles and legend are drawn once by Plotly; the data are drawn on top,
+// frame by frame, on a canvas, and written by the small GIF encoder below (no other
+// library, so it also works offline). Every figure takes "GIF length" seconds and
+// shows its whole time range, except the 4 s comparison: that one runs in real
+// time × the "Comparison" setting, its window sliding as on the page.
+const GIF_FPS = 20, GIF_HOLD_CS = 150;
+let gifBusy = false;
+const setStatus = s => document.getElementById("status").textContent = s;
+const DASH = { dash: [9, 9], dot: [3, 3], solid: [] };
+
+function lzw(px, minBits) {                    // GIF's variable-width LZW, in 255-byte blocks
+  const out = [minBits], clear = 1 << minBits, eoi = clear + 1;
+  let block = [], acc = 0, nb = 0, size = minBits + 1, next = eoi + 1, dict = new Map();
+  const byte = b => { block.push(b); if (block.length === 255) { out.push(255); for (const v of block) out.push(v); block = []; } };
+  const emit = c => { acc |= c << nb; nb += size; while (nb >= 8) { byte(acc & 255); acc >>>= 8; nb -= 8; } };
+  emit(clear);
+  let cur = px[0];
+  for (let i = 1; i < px.length; i++) {
+    const key = (cur << 8) | px[i], hit = dict.get(key);
+    if (hit !== undefined) { cur = hit; continue; }
+    emit(cur);
+    if (next < 4096) { dict.set(key, next); if (next === (1 << size) && size < 12) size++; next++; }
+    else { emit(clear); dict = new Map(); size = minBits + 1; next = eoi + 1; }
+    cur = px[i];
+  }
+  emit(cur); emit(eoi);
+  if (nb > 0) byte(acc & 255);
+  if (block.length) { out.push(block.length); for (const v of block) out.push(v); }
+  out.push(0);
+  return Uint8Array.from(out);
+}
+function makePalette(images) {                 // the 255 most used colours; number 255 = unchanged
+  const n = new Float64Array(32768), sum = [0, 1, 2].map(() => new Float64Array(32768));
+  for (const d of images) for (let i = 0; i < d.length; i += 4) {
+    const k = (d[i] >> 3) << 10 | (d[i + 1] >> 3) << 5 | d[i + 2] >> 3;
+    n[k]++; for (let c = 0; c < 3; c++) sum[c][k] += d[i + c];
+  }
+  const keys = []; for (let k = 0; k < 32768; k++) if (n[k]) keys.push(k);
+  keys.sort((a, b) => n[b] - n[a]);
+  const pal = keys.slice(0, 255).map(k => sum.map(s => Math.round(s[k] / n[k])));
+  const cache = new Int16Array(32768).fill(-1);
+  const index = (r, g, b) => {
+    const k = (r >> 3) << 10 | (g >> 3) << 5 | b >> 3;
+    if (cache[k] < 0) {
+      let best = 0, bd = Infinity;
+      for (let j = 0; j < pal.length; j++) { const q = pal[j], e = (q[0] - r) ** 2 + (q[1] - g) ** 2 + (q[2] - b) ** 2; if (e < bd) { bd = e; best = j; } }
+      cache[k] = best;
+    }
+    return cache[k];
+  };
+  return { pal, index };
+}
+function gifWriter(W, H, P) {
+  const parts = [], u16 = v => [v & 255, v >> 8], table = new Uint8Array(768);
+  P.pal.forEach((c, i) => table.set(c, i * 3));
+  parts.push(Uint8Array.from([71, 73, 70, 56, 57, 97, ...u16(W), ...u16(H), 0xf7, 0, 0]), table,
+    Uint8Array.from([33, 255, 11, ...[..."NETSCAPE2.0"].map(c => c.charCodeAt(0)), 3, 1, 0, 0, 0]));   // loops
+  let prev = null;
+  return {
+    add(d, cs) {                               // only the rectangle that changed is stored
+      const now = new Uint8Array(W * H);
+      let x0 = W, x1 = -1, y0 = H, y1 = -1;
+      for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) {
+        now[i] = P.index(d[4 * i], d[4 * i + 1], d[4 * i + 2]);
+        if (!prev || now[i] !== prev[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+      }
+      if (x1 < 0) x0 = x1 = y0 = y1 = 0;
+      const w = x1 - x0 + 1, h = y1 - y0 + 1, px = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = (y + y0) * W + x + x0; px[y * w + x] = prev && now[i] === prev[i] ? 255 : now[i];
+      }
+      parts.push(Uint8Array.from([33, 249, 4, prev ? 5 : 4, ...u16(cs), 255, 0, 44, ...u16(x0), ...u16(y0), ...u16(w), ...u16(h), 0]), lzw(px, 8));
+      prev = now;
+    },
+    blob() { return new Blob([...parts, Uint8Array.from([59])], { type: "image/gif" }); },
+  };
+}
+const loadImage = url => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => no(new Error("could not draw the axes")); im.src = url; });
+const newCanvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+
+async function makeGif(p, seconds, progress) {
+  const gd = document.getElementById(p.id), slide = p.id === "p-compare";
+  const timeX = slide || !["p-phase", "p-poincare", "p-overlay"].includes(p.id);       // x is a time (or k·Δt)
+  const src = ANIM[p.id].traces, W = p.w, H = p.h;
+  // --- axes, titles and legend, without data
+  const lay = JSON.parse(JSON.stringify(gd.layout));
+  for (const k of Object.keys(lay).filter(k => /^[xy]axis\d*$/.test(k))) {
+    lay[k].range = gd._fullLayout[k].range.slice(); lay[k].autorange = false;
+    if (slide && k[0] === "x") Object.assign(lay[k], { range: [0, 1], tickcolor: "rgba(0,0,0,0)", tickfont: { color: "rgba(0,0,0,0)" } });
+  }
+  Object.assign(lay, { width: W, height: H, autosize: false });
+  const host = document.createElement("div");
+  host.style.cssText = `position:absolute;left:-9999px;top:0;width:${W}px;height:${H}px`;
+  document.body.appendChild(host);
+  let base, geo;
+  try {
+    await Plotly.newPlot(host, gd.data.map(tr => Object.assign({}, tr, { x: [null], y: [null], _t: undefined,
+      type: "scatter" })), lay, { staticPlot: true, responsive: false });
+    const f = host._fullLayout;
+    geo = gd.data.map(tr => { const a = f["xaxis" + (tr.xaxis || "x").slice(1)], b = f["yaxis" + (tr.yaxis || "y").slice(1)];
+      return { l: a._offset, w: a._length, t: b._offset, h: b._length, xr: a.range.slice(), yr: b.range.slice(), log: b.type === "log" }; });
+    base = await loadImage(await Plotly.toImage(host, { format: "png", width: W, height: H, scale: 1 }));
+  } finally { Plotly.purge(host); host.remove(); }
+
+  // --- traces in pixels
+  const shortS = slide ? Math.min(COMPARE.short, COMPARE.tend) : 0;
+  const tr = src.map((s, i) => {
+    const g = geo[i], d = gd.data[i], n = s.x.length, X = new Float64Array(n), Y = new Float64Array(n), cum = new Float64Array(n);
+    const sx = slide ? g.w / shortS : g.w / (g.xr[1] - g.xr[0]), x00 = slide ? 0 : g.xr[0], sy = g.h / (g.yr[1] - g.yr[0]);
+    const gap = v => v === null || v === undefined;
+    for (let j = 0; j < n; j++) {
+      X[j] = gap(s.x[j]) ? NaN : g.l + (s.x[j] - x00) * sx;
+      Y[j] = gap(s.y[j]) ? NaN : g.t + g.h - ((g.log ? Math.log10(s.y[j]) : s.y[j]) - g.yr[0]) * sy;
+      const step = j ? Math.hypot(X[j] - X[j - 1], Y[j] - Y[j - 1]) : 0;
+      cum[j] = (j ? cum[j - 1] : 0) + (step || 0);                       // length so far: keeps dashes in step
+    }
+    const t = Array.from(s.t || s.x);                                    // breaks (null) take the time before them
+    for (let j = 0; j < n; j++) if (gap(t[j])) t[j] = j ? t[j - 1] : -Infinity;
+    const cv = newCanvas(W, H), c = cv.getContext("2d"), line = d.mode === "lines", st = line ? d.line : d.marker;
+    c.beginPath(); c.rect(g.l - 1, g.t - 1, g.w + 2, g.h + 2); c.clip();
+    c.strokeStyle = c.fillStyle = st.color; c.lineJoin = "round"; c.lineWidth = line ? st.width : (st.line && st.line.width) || 1;
+    c.setLineDash(line ? DASH[st.dash || "solid"] || [] : []);
+    if (!line) c.globalAlpha = st.opacity;
+    return { X, Y, cum, t, n, cv, c, line, r: line ? 0 : st.size / 2, sym: line ? "" : st.symbol || "circle", on: d.visible !== "legendonly" && d.visible !== false, alpha: line ? d.opacity ?? 1 : 1, done: 0, g };
+  });
+  const drawPart = (q, i0, i1) => {
+    if (!q.line) { for (let j = i0; j < i1; j++) {
+      const x = q.X[j], y = q.Y[j], e = q.r * 1.3;
+      q.c.beginPath();
+      if (q.sym.startsWith("diamond")) { q.c.moveTo(x, y - e); q.c.lineTo(x + e, y); q.c.lineTo(x, y + e); q.c.lineTo(x - e, y); q.c.closePath(); }
+      else q.c.arc(x, y, q.r, 0, 7);
+      if (q.sym.endsWith("-open")) q.c.stroke(); else q.c.fill();
+    } return; }
+    let open = false;
+    for (let j = Math.max(0, i0 - 1); j < i1; j++) {
+      if (isNaN(q.X[j]) || isNaN(q.Y[j])) { if (open) q.c.stroke(); open = false; continue; }
+      if (open) q.c.lineTo(q.X[j], q.Y[j]);
+      else { q.c.lineDashOffset = q.cum[j]; q.c.beginPath(); q.c.moveTo(q.X[j], q.Y[j]); open = true; }
+    }
+    if (open) q.c.stroke();
+  };
+  // sections with "all points from the start": every point faint in the background
+  let ghost = null;
+  if (isSection(p.id) && allPoints()) {
+    ghost = newCanvas(W, H); const gc = ghost.getContext("2d");
+    for (const q of tr) if (q.on) { drawPart(q, 0, q.n); gc.drawImage(q.cv, 0, 0); q.c.clearRect(0, 0, W, H); }
+  }
+  // --- one frame at u = 0…1 of the GIF
+  const out = newCanvas(W, H), o = out.getContext("2d", { willReadFrequently: true });
+  const tmax = Math.max(...tr.map(q => q.n ? q.t[q.n - 1] : 0));
+  const slideEnd = slide ? Math.min(seconds * cspeed(), COMPARE.tend) : 0;
+  const draw = u => {
+    o.globalAlpha = 1; o.fillStyle = "#fff"; o.fillRect(0, 0, W, H); o.drawImage(base, 0, 0);
+    if (ghost) { o.globalAlpha = 0.28; o.drawImage(ghost, 0, 0); o.globalAlpha = 1; }
+    const T = u * slideEnd, x0 = Math.max(0, T - shortS);
+    for (const q of tr) {
+      if (!q.on) continue;                                               // hidden in the legend
+      const g = q.g, now = slide ? T : timeX ? g.xr[0] + u * (g.xr[1] - g.xr[0]) : u * tmax;
+      const m = u >= 1 && !slide ? q.n : upperBound(q.t, now);
+      if (slide) {
+        q.c.setTransform(1, 0, 0, 1, 0, 0); q.c.clearRect(0, 0, W, H);
+        const px = x0 * g.w / shortS;
+        q.c.save(); q.c.translate(-px, 0); drawPart(q, Math.max(0, upperBound(q.t, x0) - 1), m); q.c.restore();
+      } else { if (m < q.done) { q.c.clearRect(0, 0, W, H); q.done = 0; } if (m > q.done) drawPart(q, q.done, m); q.done = m; }
+      o.globalAlpha = q.alpha; o.drawImage(q.cv, 0, 0);
+    }
+    o.globalAlpha = 1;
+    if (slide) {                                                          // the moving time axis
+      o.font = `12px "Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif`; o.textAlign = "center"; o.textBaseline = "top";
+      o.fillStyle = o.strokeStyle = "#444"; o.lineWidth = 1;
+      for (const g of [...new Map(geo.map(g => [g.l, g])).values()])
+        for (let s = Math.ceil(x0 - 1e-9); s <= x0 + shortS + 1e-9; s++) {
+          const x = Math.round(g.l + (s - x0) * g.w / shortS) + 0.5, y = g.t + g.h;
+          o.beginPath(); o.moveTo(x, y); o.lineTo(x, y + 5); o.stroke(); o.fillText(String(s), x, y + 8);
+        }
+    }
+    return o.getImageData(0, 0, W, H).data;
+  };
+  const N = Math.max(2, Math.round((slide ? slideEnd / cspeed() : seconds) * GIF_FPS));
+  const P = makePalette([0, 0.5, 1].map(draw)), gif = gifWriter(W, H, P);
+  for (let k = 0; k < N; k++) {
+    gif.add(draw(k / (N - 1)), k === N - 1 ? GIF_HOLD_CS : Math.round(100 / GIF_FPS));
+    if (k % 5 === 0) { progress(k / N); await new Promise(r => setTimeout(r)); }
+  }
+  return gif.blob();
+}
+async function exportGif(list) {
+  if (!DATA || gifBusy) return;
+  gifBusy = true; pause();
+  const btns = document.querySelectorAll(".gifbtn"), stem = STEM, sec = Number(document.getElementById("gifsec").value);
+  btns.forEach(b => b.disabled = true);
+  try {
+    for (const p of list) {
+      const blob = await makeGif(p, sec, f => setStatus(`GIF ${p.name}: ${Math.round(100 * f)} %`));
+      const a = document.createElement("a"), url = URL.createObjectURL(blob);
+      a.href = url; a.download = `${p.name}_${stem}.gif`; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setStatus(`Saved ${p.name}_${stem}.gif (${(blob.size / 1e6).toFixed(1)} MB)`);
+      await new Promise(r => setTimeout(r, 400));
+    }
+  } catch (e) { setStatus("GIF failed: " + (e.message || e)); }
+  finally { gifBusy = false; btns.forEach(b => b.disabled = false); }
+}
+document.getElementById("exportAllGif").onclick = () => exportGif(PLOTS);
+
+// ---------------------------------------------------------------- loading
+function readFile(f) {
+  document.getElementById("status").textContent = "Reading…";
+  const rd = new FileReader();
+  rd.onload = () => { let d; try { d = JSON.parse(rd.result); } catch (e) { document.getElementById("status").textContent = "Read failed: " + e; return; }
+    drawAll(d).catch(e => document.getElementById("status").textContent = "Read failed: " + e); };
+  rd.readAsText(f);
+}
+document.getElementById("file").onchange = e => e.target.files[0] && readFile(e.target.files[0]);
+const drop = document.getElementById("drop");
+["dragover", "dragenter"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => e.dataTransfer.files[0] && readFile(e.dataTransfer.files[0]));
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => { e.preventDefault(); e.dataTransfer.files[0] && readFile(e.dataTransfer.files[0]); });
+// the runs that come with the site; #20261217-173242 opens one of them directly
+const runSel = document.getElementById("run");
+let runAsked = 0;
+async function loadRun(name) {
+  const n = ++runAsked, st = document.getElementById("status");
+  st.textContent = "Loading…";
+  try {
+    const res = await fetch(`data/${name}.json`);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const d = await res.json();
+    if (n === runAsked) await drawAll(d);
+  } catch (e) { if (n === runAsked) st.textContent = "Could not load this run: " + (e.message || e); }
+}
+runSel.onchange = () => { try { history.replaceState(null, "", "#" + runSel.value.replace("_", "-")); } catch (e) {} loadRun(runSel.value); };
+function fromHash() {
+  const v = location.hash.slice(1).replace("-", "_");
+  if ([...runSel.options].some(o => o.value === v)) { runSel.value = v; return true; }
+  return false;
+}
+fromHash();
+window.addEventListener("hashchange", () => { if (fromHash()) loadRun(runSel.value); });
+window.addEventListener("load", () => loadRun(runSel.value));
+</script>
+</body>
+</html>
