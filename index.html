@@ -86,7 +86,7 @@
 <body>
 <script>if (/claude/.test(location.hostname)) document.documentElement.classList.add("noexport");</script>
 <header>
-  <h1>Double Pendulum Chaos Analysis</h1>
+  <h1>Double Pendulum Chaos Analysis</h1><p style="flex:1 0 100%;margin:0 0 10px"><a href="theory.html">Theory: Lagrangian and Hamiltonian equations</a></p>
   <label>Run (cart amplitude) <select id="run"><option value="20261224_001755">1.2 cm, 1.25 Hz: stick-slip</option><option value="20261217_171552">1.2 cm, 0.625 Hz: stick-slip</option><option value="20261217_173242">2.2 cm: periodic</option><option value="20261223_202759">2.6 cm: intermittent chaos</option><option value="20261223_203715">2.8 cm: chaotic</option><option value="20261223_204554">3.1 cm: chaotic</option><option value="20261217_174918">3.3 cm: intermittent chaos</option><option value="20261220_183348">4.3 cm: chaotic</option><option value="20261220_184305" selected>5.6 cm: chaotic</option></select></label>
   <label id="drop">or drop your own chaos_*.json, <input type="file" id="file" accept=".json"><span class="pick">Choose file</span></label>
   <label class="exp">Export resolution

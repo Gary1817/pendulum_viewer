@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>弦波平移雙擺：Lagrangian 與 Hamiltonian 推導</title>
+<script>
+window.MathJax = {
+  tex: { tags: "ams", inlineMath: [["$", "$"], ["\\(", "\\)"]], displayMath: [["$$", "$$"], ["\\[", "\\]"]] },
+  chtml: { scale: 1.05 }
+};
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+<style>
+  :root { --ink:#1d1d1f; --muted:#5a5a5f; --rule:#e3e3e6; --accent:#1f5fa8; --box:#f6f7f9; }
+  body { font-family: "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif; color:var(--ink);
+         max-width: 920px; margin: 0 auto; padding: 32px 24px 80px; line-height: 1.75; background:#fff; }
+  h1 { font-size: 26px; font-weight: 600; margin: 0 0 6px; }
+  h2 { font-size: 20px; font-weight: 600; margin: 44px 0 10px; padding-top: 14px; border-top: 1px solid var(--rule); }
+  h3 { font-size: 16px; font-weight: 600; margin: 26px 0 6px; color: var(--accent); }
+  p, li { font-size: 15.5px; }
+  .sub { color: var(--muted); margin: 0 0 18px; }
+  .step { margin: 14px 0 20px; }
+  .eq { background: var(--box); border-radius: 8px; padding: 4px 14px; overflow-x: auto; }
+  .why { margin: 6px 2px 0; color: #333; font-size: 15px; }
+  .why b { color: var(--ink); }
+  table { border-collapse: collapse; margin: 10px 0 6px; font-size: 15px; }
+  th, td { border-bottom: 1px solid var(--rule); padding: 6px 12px; text-align: left; vertical-align: top; }
+  th { font-weight: 600; background: #fafafa; }
+  .note { border-left: 3px solid var(--accent); padding: 4px 12px; color: #333; background: #f8fbff; margin: 14px 0; }
+  .toc a { color: var(--accent); text-decoration: none; }
+  @media print { h2 { break-before: auto; } .step { break-inside: avoid; } }
+</style>
+</head>
+<body>
+
+<h1>弦波平移雙擺：Lagrangian 與 Hamiltonian 推導</h1>
+<p class="sub">記號：粗正體（如 $\mathbf{M}$、$\mathbf{P}$、$\mathbf{r}_1$）為向量或矩陣，希臘字母的向量以粗體 $\boldsymbol{\varphi}$、$\boldsymbol{\omega}$ 表示；細斜體（如 $a$、$\varphi_1$、$t$）為純量；$\mathrm{d}$ 與說明性的下標（如 $\mathrm{c}$）為正體。分數一律寫成 $\frac{\cdot}{\cdot}$。</p>
+
+<div class="toc">
+<ol>
+<li><a href="#s1">座標與符號</a></li>
+<li><a href="#s2">質心位置與速度</a></li>
+<li><a href="#s3">動能與位能</a></li>
+<li><a href="#s4">集總參數與 Lagrangian</a></li>
+<li><a href="#s5">規範變換：把滑車運動移進位能</a></li>
+<li><a href="#s6">阻尼與摩擦</a></li>
+<li><a href="#s7">Euler–Lagrange 方程（RK45 用的形式）</a></li>
+<li><a href="#s8">Hamiltonian 與 Hamilton 方程（辛積分用的形式）</a></li>
+<li><a href="#s9">能量與數值方法</a></li>
+<li><a href="#s10">歸一化與參數擬合</a></li>
+</ol>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s1">1. 座標與符號</h2>
+
+<table>
+<tr><th>符號</th><th>意義</th></tr>
+<tr><td>$x(t)$</td><td>滑車（No.1 的樞軸）的水平位置，由實驗量測，視為已知函數</td></tr>
+<tr><td>$\varphi_1,\ \varphi_2$</td><td>No.1、No.2 相對鉛直向下的絕對角，逆時針為正</td></tr>
+<tr><td>$\theta_1,\ \theta_2$</td><td>感測器量到的角：$\theta_1=\varphi_1$，$\theta_2=\varphi_2-\varphi_1$（No.2 相對 No.1）</td></tr>
+<tr><td>$\omega_1,\ \omega_2$</td><td>角速度 $\omega_i=\dot{\varphi}_i$</td></tr>
+<tr><td>$m_i,\ d_i,\ I_i$</td><td>第 $i$ 支擺的質量、樞軸到質心的距離、對自身質心的轉動慣量</td></tr>
+<tr><td>$L_1$</td><td>No.1 兩個轉軸之間的距離</td></tr>
+<tr><td>$\Delta$</td><td>$\Delta=\varphi_1-\varphi_2$</td></tr>
+<tr><td>$g$</td><td>重力加速度</td></tr>
+</table>
+
+<div class="step">
+<div class="eq">$$\boldsymbol{\varphi}=\begin{bmatrix}\varphi_1\\ \varphi_2\end{bmatrix},\qquad \boldsymbol{\omega}=\dot{\boldsymbol{\varphi}}=\begin{bmatrix}\omega_1\\ \omega_2\end{bmatrix}$$</div>
+<p class="why">把兩個角與兩個角速度各排成一個向量，後面寫成矩陣形式時使用。（希臘字母的粗體向量以 $\boldsymbol{\varphi}$、$\boldsymbol{\omega}$ 表示。）</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s2">2. 質心位置與速度</h2>
+
+<div class="step">
+<div class="eq">$$\mathbf{r}_1=\begin{bmatrix} x+d_1\sin\varphi_1\\ -d_1\cos\varphi_1\end{bmatrix}$$</div>
+<p class="why"><b>No.1 的質心位置。</b>樞軸在 $(x,0)$，$y$ 軸向上；質心沿著擺離樞軸 $d_1$，擺角 $\varphi_1$ 從鉛直向下量起。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\mathbf{r}_2=\begin{bmatrix} x+L_1\sin\varphi_1+d_2\sin\varphi_2\\ -L_1\cos\varphi_1-d_2\cos\varphi_2\end{bmatrix}$$</div>
+<p class="why"><b>No.2 的質心位置。</b>先從樞軸沿 No.1 走 $L_1$ 到關節 2，再沿 No.2 走 $d_2$ 到它的質心。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\dot{\mathbf{r}}_1=\begin{bmatrix}\dot{x}+d_1\cos\varphi_1\,\omega_1\\ d_1\sin\varphi_1\,\omega_1\end{bmatrix}$$</div>
+<p class="why"><b>No.1 質心速度。</b>對時間微分，用鏈鎖律 $\frac{\mathrm{d}}{\mathrm{d}t}\sin\varphi_1=\cos\varphi_1\,\omega_1$。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\dot{\mathbf{r}}_2=\begin{bmatrix}\dot{x}+L_1\cos\varphi_1\,\omega_1+d_2\cos\varphi_2\,\omega_2\\ L_1\sin\varphi_1\,\omega_1+d_2\sin\varphi_2\,\omega_2\end{bmatrix}$$</div>
+<p class="why"><b>No.2 質心速度。</b>同樣逐項微分。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\left|\dot{\mathbf{r}}_1\right|^2=\dot{x}^2+2\dot{x}\,d_1\cos\varphi_1\,\omega_1+d_1^2\,\omega_1^2$$</div>
+<p class="why"><b>No.1 速度平方。</b>兩個分量平方相加，並用 $\cos^2\varphi_1+\sin^2\varphi_1=1$ 化簡。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\left|\dot{\mathbf{r}}_2\right|^2=\dot{x}^2+L_1^2\,\omega_1^2+d_2^2\,\omega_2^2+2L_1d_2\cos\Delta\,\omega_1\omega_2+2\dot{x}\left(L_1\cos\varphi_1\,\omega_1+d_2\cos\varphi_2\,\omega_2\right)$$</div>
+<p class="why"><b>No.2 速度平方。</b>交叉項用 $\cos\varphi_1\cos\varphi_2+\sin\varphi_1\sin\varphi_2=\cos(\varphi_1-\varphi_2)=\cos\Delta$ 合併。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s3">3. 動能與位能</h2>
+
+<div class="step">
+<div class="eq">$$T=\frac{1}{2}m_1\left|\dot{\mathbf{r}}_1\right|^2+\frac{1}{2}I_1\,\omega_1^2+\frac{1}{2}m_2\left|\dot{\mathbf{r}}_2\right|^2+\frac{1}{2}I_2\,\omega_2^2$$</div>
+<p class="why"><b>總動能。</b>每支擺都是剛體：動能等於質心平移動能加上繞質心的轉動動能。這裡完全沒有假設擺是質點或均勻細桿。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$V=-g\left[m_1d_1\cos\varphi_1+m_2\left(L_1\cos\varphi_1+d_2\cos\varphi_2\right)\right]$$</div>
+<p class="why"><b>重力位能。</b>$V=\sum_i m_i\,g\,y_i$，$y_i$ 取自上面兩個質心位置的第二個分量。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s4">4. 集總參數與 Lagrangian</h2>
+
+<div class="step">
+<div class="eq">$$a=I_1+m_1d_1^2+m_2L_1^2,\qquad c=I_2+m_2d_2^2,\qquad b=m_2L_1d_2$$</div>
+<p class="why"><b>慣性參數。</b>把 $T$ 展開後，$\frac{1}{2}\omega_1^2$、$\frac{1}{2}\omega_2^2$、$\cos\Delta\,\omega_1\omega_2$ 前面的係數分別命名為 $a$、$c$、$b$。$I_i+m_id_i^2$ 正是平行軸定理給的「對樞軸的轉動慣量」$J_i$，所以 $a=J_1+m_2L_1^2$，$c=J_2$。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$p=m_1d_1+m_2L_1,\qquad q=m_2d_2$$</div>
+<p class="why"><b>重力矩參數。</b>$V$ 中 $\cos\varphi_1$、$\cos\varphi_2$ 前的「質量乘以距離」。同樣的組合也出現在 $T$ 裡含 $\dot{x}$ 的項。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$T=\frac{1}{2}a\,\omega_1^2+b\cos\Delta\,\omega_1\omega_2+\frac{1}{2}c\,\omega_2^2+\dot{x}\left(p\cos\varphi_1\,\omega_1+q\cos\varphi_2\,\omega_2\right)+\frac{1}{2}\left(m_1+m_2\right)\dot{x}^2$$</div>
+<p class="why"><b>用集總參數改寫的動能。</b>把第 2 節的兩個速度平方代入 $T$，按角速度的組合整理。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$V=-g\left(p\cos\varphi_1+q\cos\varphi_2\right)$$</div>
+<p class="why"><b>用集總參數改寫的位能。</b></p>
+</div>
+
+<div class="step">
+<div class="eq">$$\mathcal{L}_{\mathrm{lab}}=T-V$$</div>
+<p class="why"><b>實驗室座標下的 Lagrangian。</b>它含有滑車速度 $\dot{x}$；下一節把它換成更方便的形式。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s5">5. 規範變換：把滑車運動移進位能</h2>
+
+<div class="step">
+<div class="eq">$$\dot{x}\left(p\cos\varphi_1\,\omega_1+q\cos\varphi_2\,\omega_2\right)=\dot{x}\,\frac{\mathrm{d}}{\mathrm{d}t}\left(p\sin\varphi_1+q\sin\varphi_2\right)$$</div>
+<p class="why"><b>辨認出一個時間微分。</b>括號內正是 $p\sin\varphi_1+q\sin\varphi_2$ 對時間的導數。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\dot{x}\,\frac{\mathrm{d}S}{\mathrm{d}t}=\frac{\mathrm{d}}{\mathrm{d}t}\left(\dot{x}\,S\right)-\ddot{x}\,S,\qquad S=p\sin\varphi_1+q\sin\varphi_2$$</div>
+<p class="why"><b>分部積分的微分形式。</b>拆成一個全微分與一個不含 $\dot{x}$ 的項。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\mathcal{L}=\frac{1}{2}a\,\omega_1^2+b\cos\Delta\,\omega_1\omega_2+\frac{1}{2}c\,\omega_2^2+g\left(p\cos\varphi_1+q\cos\varphi_2\right)-\ddot{x}(t)\left(p\sin\varphi_1+q\sin\varphi_2\right)$$</div>
+<p class="why"><b>程式使用的 Lagrangian。</b>Lagrangian 加減一個全微分 $\frac{\mathrm{d}}{\mathrm{d}t}(\dot{x}S)$ 不改變運動方程；只與時間有關的 $\frac{1}{2}(m_1+m_2)\dot{x}^2$ 也可丟掉。結果是：滑車加速度像一個水平方向的「慣性重力」$-\ddot{x}$，作用在兩支擺上。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\mathbf{M}(\Delta)=\begin{bmatrix} a & b\cos\Delta\\ b\cos\Delta & c\end{bmatrix},\qquad \mathcal{L}=\frac{1}{2}\boldsymbol{\omega}^{\mathsf{T}}\mathbf{M}\,\boldsymbol{\omega}-U(\boldsymbol{\varphi},t)$$</div>
+<p class="why"><b>矩陣形式。</b>$\mathbf{M}$ 是質量矩陣，只與兩擺夾角 $\Delta$ 有關；$U=-g\left(p\cos\varphi_1+q\cos\varphi_2\right)+\ddot{x}(t)\left(p\sin\varphi_1+q\sin\varphi_2\right)$ 是含驅動的等效位能。物理上必須 $a>0$、$c>0$、$ac-b^2>0$（$\mathbf{M}$ 正定）。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s6">6. 阻尼與摩擦</h2>
+
+<div class="step">
+<div class="eq">$$\mathcal{R}=\frac{1}{2}c_1\,\omega_1^2+\frac{1}{2}c_2\left(\omega_2-\omega_1\right)^2=\frac{1}{2}\boldsymbol{\omega}^{\mathsf{T}}\mathbf{C}\,\boldsymbol{\omega},\qquad \mathbf{C}=\begin{bmatrix} c_1+c_2 & -c_2\\ -c_2 & c_2\end{bmatrix}$$</div>
+<p class="why"><b>Rayleigh 耗散函數（黏滯阻尼）。</b>關節 1 的摩擦正比於 No.1 對滑車的角速度 $\omega_1$；關節 2 的摩擦正比於 No.2 對 No.1 的相對角速度 $\omega_2-\omega_1$。$\mathbf{C}$ 是對應的阻尼矩陣。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$s(u)=\tanh\!\left(\frac{u}{\varepsilon}\right),\qquad \mathbf{Q}_{\mathrm{c}}=\begin{bmatrix}-c_{f1}\,s(\omega_1)+c_{f2}\,s(\omega_2-\omega_1)\\ -c_{f2}\,s(\omega_2-\omega_1)\end{bmatrix}$$</div>
+<p class="why"><b>庫侖（乾）摩擦，選用。</b>每個關節有大小固定、方向與相對轉動相反的摩擦力矩 $c_{f1}$、$c_{f2}$。符號函數用 $\tanh$ 平滑，$\varepsilon$（預設 $0.1\ \mathrm{rad/s}$）以下關節只能緩慢滑動，近似「黏住」。關節 2 的力矩以作用、反作用的方式同時作用在兩支擺上，所以出現在兩列。只有黏滯阻尼時 $\mathbf{Q}_{\mathrm{c}}=\mathbf{0}$。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s7">7. Euler–Lagrange 方程（RK45 用的形式）</h2>
+
+<div class="step">
+<div class="eq">$$\frac{\mathrm{d}}{\mathrm{d}t}\frac{\partial\mathcal{L}}{\partial\omega_i}-\frac{\partial\mathcal{L}}{\partial\varphi_i}=-\frac{\partial\mathcal{R}}{\partial\omega_i}+Q_{\mathrm{c},i},\qquad i=1,2$$</div>
+<p class="why"><b>含耗散的 Euler–Lagrange 方程。</b>左邊是保守部分；右邊是阻尼與摩擦的廣義力。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\frac{\partial\mathcal{L}}{\partial\varphi_1}=-b\sin\Delta\,\omega_1\omega_2-p\left(g\sin\varphi_1+\ddot{x}\cos\varphi_1\right)$$</div>
+<p class="why"><b>對 $\varphi_1$ 的偏導。</b>$\frac{\partial}{\partial\varphi_1}\cos\Delta=-\sin\Delta$；重力項與驅動項合成 $p\,G_1$，其中 $G_i=g\sin\varphi_i+\ddot{x}\cos\varphi_i$。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\frac{\partial\mathcal{L}}{\partial\varphi_2}=+b\sin\Delta\,\omega_1\omega_2-q\left(g\sin\varphi_2+\ddot{x}\cos\varphi_2\right)$$</div>
+<p class="why"><b>對 $\varphi_2$ 的偏導。</b>$\frac{\partial}{\partial\varphi_2}\cos\Delta=+\sin\Delta$，所以耦合項變號。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$a\,\dot{\omega}_1+b\cos\Delta\,\dot{\omega}_2+b\sin\Delta\,\omega_2^2+p\,G_1+\left(c_1+c_2\right)\omega_1-c_2\,\omega_2=Q_{\mathrm{c},1}$$</div>
+<p class="why"><b>第一條運動方程。</b>$\frac{\mathrm{d}}{\mathrm{d}t}\left(a\omega_1+b\cos\Delta\,\omega_2\right)=a\dot{\omega}_1+b\cos\Delta\,\dot{\omega}_2-b\sin\Delta\left(\omega_1-\omega_2\right)\omega_2$；與 $-\frac{\partial\mathcal{L}}{\partial\varphi_1}$ 的 $b\sin\Delta\,\omega_1\omega_2$ 合併後只剩 $b\sin\Delta\,\omega_2^2$。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$b\cos\Delta\,\dot{\omega}_1+c\,\dot{\omega}_2-b\sin\Delta\,\omega_1^2+q\,G_2-c_2\,\omega_1+c_2\,\omega_2=Q_{\mathrm{c},2}$$</div>
+<p class="why"><b>第二條運動方程。</b>同樣展開 $\frac{\mathrm{d}}{\mathrm{d}t}\left(b\cos\Delta\,\omega_1+c\,\omega_2\right)$ 並合併耦合項。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\mathbf{M}\,\dot{\boldsymbol{\omega}}=\mathbf{r},\qquad \mathbf{r}=\begin{bmatrix}-b\sin\Delta\,\omega_2^2-p\,G_1-\left(c_1+c_2\right)\omega_1+c_2\,\omega_2+Q_{\mathrm{c},1}\\ b\sin\Delta\,\omega_1^2-q\,G_2+c_2\,\omega_1-c_2\,\omega_2+Q_{\mathrm{c},2}\end{bmatrix}$$</div>
+<p class="why"><b>寫成線性方程組。</b>未知數是角加速度 $\dot{\boldsymbol{\omega}}$；$\mathbf{r}$ 是把其他項移到右邊。程式的 <code>accel()</code> 就是算這個 $\mathbf{r}$。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\dot{\boldsymbol{\omega}}=\mathbf{M}^{-1}\mathbf{r},\qquad \mathbf{M}^{-1}=\frac{1}{ac-b^2\cos^2\Delta}\begin{bmatrix} c & -b\cos\Delta\\ -b\cos\Delta & a\end{bmatrix}$$</div>
+<p class="why"><b>解出角加速度。</b>$2\times2$ 矩陣直接求逆。狀態 $\left(\boldsymbol{\varphi},\boldsymbol{\omega}\right)$ 的一階方程 $\dot{\boldsymbol{\varphi}}=\boldsymbol{\omega}$、$\dot{\boldsymbol{\omega}}=\mathbf{M}^{-1}\mathbf{r}$ 交給 RK45（scipy <code>solve_ivp</code>）積分。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s8">8. Hamiltonian 與 Hamilton 方程（辛積分用的形式）</h2>
+
+<div class="step">
+<div class="eq">$$\mathbf{P}=\frac{\partial\mathcal{L}}{\partial\boldsymbol{\omega}}=\mathbf{M}\,\boldsymbol{\omega},\qquad P_1=a\,\omega_1+b\cos\Delta\,\omega_2,\qquad P_2=b\cos\Delta\,\omega_1+c\,\omega_2$$</div>
+<p class="why"><b>廣義動量。</b>因為第 5 節的規範變換把 $\dot{x}$ 從 Lagrangian 拿掉，動量只是 $\mathbf{M}\boldsymbol{\omega}$，不含滑車速度。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\boldsymbol{\omega}=\mathbf{M}^{-1}\mathbf{P}$$</div>
+<p class="why"><b>反過來由動量求角速度。</b>Hamiltonian 以 $\left(\boldsymbol{\varphi},\mathbf{P}\right)$ 為變數，需要這個關係。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\mathcal{H}=\mathbf{P}^{\mathsf{T}}\boldsymbol{\omega}-\mathcal{L}=\frac{1}{2}\mathbf{P}^{\mathsf{T}}\mathbf{M}^{-1}(\Delta)\,\mathbf{P}-g\left(p\cos\varphi_1+q\cos\varphi_2\right)+\ddot{x}(t)\left(p\sin\varphi_1+q\sin\varphi_2\right)$$</div>
+<p class="why"><b>Legendre 變換得到 Hamiltonian。</b>動能部分 $\mathbf{P}^{\mathsf{T}}\boldsymbol{\omega}-\frac{1}{2}\boldsymbol{\omega}^{\mathsf{T}}\mathbf{M}\boldsymbol{\omega}=\frac{1}{2}\mathbf{P}^{\mathsf{T}}\mathbf{M}^{-1}\mathbf{P}$；位能部分變號後加上。$\mathcal{H}$ 顯含時間（經由 $\ddot{x}(t)$），所以不守恆。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\dot{\boldsymbol{\varphi}}=\frac{\partial\mathcal{H}}{\partial\mathbf{P}}=\mathbf{M}^{-1}\mathbf{P}$$</div>
+<p class="why"><b>第一組 Hamilton 方程。</b>角度的變化率就是角速度。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\dot{\mathbf{P}}=-\frac{\partial\mathcal{H}}{\partial\boldsymbol{\varphi}}-\mathbf{C}\,\mathbf{M}^{-1}\mathbf{P}+\mathbf{Q}_{\mathrm{c}}$$</div>
+<p class="why"><b>第二組 Hamilton 方程（含耗散）。</b>保守力 $-\frac{\partial\mathcal{H}}{\partial\boldsymbol{\varphi}}$，加上阻尼 $-\mathbf{C}\boldsymbol{\omega}=-\mathbf{C}\mathbf{M}^{-1}\mathbf{P}$ 與庫侖摩擦。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\frac{\partial}{\partial\varphi_1}\left(\frac{1}{2}\mathbf{P}^{\mathsf{T}}\mathbf{M}^{-1}\mathbf{P}\right)=-\frac{1}{2}\boldsymbol{\omega}^{\mathsf{T}}\frac{\partial\mathbf{M}}{\partial\varphi_1}\boldsymbol{\omega}=b\sin\Delta\,\omega_1\omega_2$$</div>
+<p class="why"><b>動能項對角度的偏導。</b>用 $\frac{\partial\mathbf{M}^{-1}}{\partial\varphi}=-\mathbf{M}^{-1}\frac{\partial\mathbf{M}}{\partial\varphi}\mathbf{M}^{-1}$，而 $\frac{\partial\mathbf{M}}{\partial\varphi_1}=\begin{bmatrix}0 & -b\sin\Delta\\ -b\sin\Delta & 0\end{bmatrix}$。對 $\varphi_2$ 時 $\frac{\partial\mathbf{M}}{\partial\varphi_2}=-\frac{\partial\mathbf{M}}{\partial\varphi_1}$，結果變號。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\dot{P}_1=-b\sin\Delta\,\omega_1\omega_2-p\,G_1-\left(c_1+c_2\right)\omega_1+c_2\,\omega_2+Q_{\mathrm{c},1}$$</div>
+<p class="why"><b>$P_1$ 的變化率（逐項）。</b>程式 <code>hamilton_rhs()</code> 的 <code>dP1</code>；其中 $\boldsymbol{\omega}$ 由 $\mathbf{M}^{-1}\mathbf{P}$ 算出。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\dot{P}_2=+b\sin\Delta\,\omega_1\omega_2-q\,G_2+c_2\,\omega_1-c_2\,\omega_2+Q_{\mathrm{c},2}$$</div>
+<p class="why"><b>$P_2$ 的變化率（逐項）。</b>程式的 <code>dP2</code>。這兩式也是第 10 節參數擬合所用的方程。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s9">9. 能量與數值方法</h2>
+
+<div class="step">
+<div class="eq">$$E=\frac{1}{2}\boldsymbol{\omega}^{\mathsf{T}}\mathbf{M}\,\boldsymbol{\omega}-g\left(p\cos\varphi_1+q\cos\varphi_2\right)$$</div>
+<p class="why"><b>擺的機械能（不含驅動項）。</b>關掉驅動與所有阻尼時 $E$ 守恆；程式的「能量檢查」就是看兩種積分器能否保持它。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\frac{\mathrm{d}E}{\mathrm{d}t}=-\boldsymbol{\omega}^{\mathsf{T}}\mathbf{C}\,\boldsymbol{\omega}+\boldsymbol{\omega}^{\mathsf{T}}\mathbf{Q}_{\mathrm{c}}-\ddot{x}\left(p\cos\varphi_1\,\omega_1+q\cos\varphi_2\,\omega_2\right)$$</div>
+<p class="why"><b>能量變化率。</b>第一項是黏滯阻尼的耗散（恆 $\le0$），第二項是乾摩擦的耗散（恆 $\le0$），第三項是滑車對擺所做的功率。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\mathbf{z}_{n+1}=\mathbf{z}_n+h\,\mathbf{f}\!\left(t_n+\frac{h}{2},\ \frac{\mathbf{z}_n+\mathbf{z}_{n+1}}{2}\right),\qquad \mathbf{z}=\begin{bmatrix}\boldsymbol{\varphi}\\ \mathbf{P}\end{bmatrix}$$</div>
+<p class="why"><b>隱式中點法。</b>$\mathbf{f}$ 是 Hamilton 方程的保守部分。這是二階、辛（symplectic）的方法：沒有阻尼時能量誤差有界、不隨時間漂移。程式用固定點迭代求解 $\mathbf{z}_{n+1}$。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\mathbf{P}(t+\tau)=\exp\!\left(-\tau\,\mathbf{C}\,\mathbf{M}^{-1}\right)\mathbf{P}(t)\qquad(\boldsymbol{\varphi}\ \text{固定})$$</div>
+<p class="why"><b>黏滯阻尼的精確解。</b>角度不變時 $\dot{\mathbf{P}}=-\mathbf{C}\mathbf{M}^{-1}\mathbf{P}$ 是線性方程，可用 $2\times2$ 矩陣指數精確求解（程式 <code>damping_flow()</code>）。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\Phi_h=\mathcal{D}_{\frac{h}{2}}\circ\mathcal{S}_h\circ\mathcal{D}_{\frac{h}{2}}$$</div>
+<p class="why"><b>Strang 分裂的一步。</b>先做半步阻尼 $\mathcal{D}_{\frac{h}{2}}$，再做一步隱式中點 $\mathcal{S}_h$，最後再半步阻尼。整體仍是二階精度。若有庫侖摩擦，它被放進 $\mathcal{S}_h$ 的中點計算；此時該步不再嚴格辛，但仍是二階。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="s10">10. 歸一化與參數擬合</h2>
+
+<div class="step">
+<div class="eq">$$\left(a,b,c,p,q,c_1,c_2,c_{f1},c_{f2}\right)\ \longrightarrow\ \lambda\left(a,b,c,p,q,c_1,c_2,c_{f1},c_{f2}\right)$$</div>
+<p class="why"><b>尺度不變性。</b>所有參數同乘任意 $\lambda>0$，運動方程不變；數據只能決定比例。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$q=1\quad\Longrightarrow\quad b=\frac{m_2L_1d_2}{m_2d_2}=L_1$$</div>
+<p class="why"><b>取 $q=1$ 歸一化。</b>等於所有參數除以 $m_2d_2$；如此 $b$ 恰為兩轉軸距離 $L_1$，可用影片量到的長度固定（<code>--L1-mm</code>）。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$P_i(t_0+T)-P_i(t_0)=\int_{t_0}^{t_0+T}\dot{P}_i\,\mathrm{d}t,\qquad T=0.3\ \mathrm{s}$$</div>
+<p class="why"><b>積分形式。</b>把第 8 節的 $\dot{P}_i$ 在短時間窗上積分，避免使用雜訊最大的角加速度；$\boldsymbol{\varphi}$、$\boldsymbol{\omega}$ 來自平滑樣條，$\ddot{x}$ 來自實測滑車位置。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\begin{aligned}
+&a\left[\omega_1\right]+b\left(\left[\cos\Delta\,\omega_2\right]+\int\sin\Delta\,\omega_1\omega_2\,\mathrm{d}t\right)+p\int G_1\,\mathrm{d}t\\
+&\qquad+c_1\int\omega_1\,\mathrm{d}t+c_2\int\left(\omega_1-\omega_2\right)\mathrm{d}t+c_{f1}\int s(\omega_1)\,\mathrm{d}t-c_{f2}\int s(\omega_2-\omega_1)\,\mathrm{d}t=0
+\end{aligned}$$</div>
+<p class="why"><b>第一式，對參數線性。</b>$\left[f\right]=f(t_0+T)-f(t_0)$。每一項都是「參數 × 可由數據算出的量」。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$c\left[\omega_2\right]+b\left(\left[\cos\Delta\,\omega_1\right]-\int\sin\Delta\,\omega_1\omega_2\,\mathrm{d}t\right)-c_2\int\left(\omega_1-\omega_2\right)\mathrm{d}t+c_{f2}\int s(\omega_2-\omega_1)\,\mathrm{d}t=-\int G_2\,\mathrm{d}t$$</div>
+<p class="why"><b>第二式。</b>$q=1$ 的項沒有未知數，放到右邊。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\mathbf{X}\,\boldsymbol{\vartheta}=\mathbf{y},\qquad \boldsymbol{\vartheta}=\begin{bmatrix}a & b & c & p & c_1 & c_2 & c_{f1} & c_{f2}\end{bmatrix}^{\mathsf{T}}$$</div>
+<p class="why"><b>疊成線性方程組。</b>每 $0.05\ \mathrm{s}$ 起一個時間窗，每個窗給兩列；所有窗、所有影片疊成 $\mathbf{X}$ 與 $\mathbf{y}$。不加 <code>--coulomb</code> 時沒有最後兩個未知數。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\hat{\boldsymbol{\vartheta}}=\arg\min_{\boldsymbol{\vartheta}}\left\|\mathbf{X}\boldsymbol{\vartheta}-\mathbf{y}\right\|^2=\left(\mathbf{X}^{\mathsf{T}}\mathbf{X}\right)^{-1}\mathbf{X}^{\mathsf{T}}\mathbf{y}$$</div>
+<p class="why"><b>最小平方解。</b>固定 $b$ 時，先把 $b$ 那一欄乘上 $L_1$ 移到右邊，再解其餘參數。</p>
+</div>
+
+<div class="step">
+<div class="eq">$$\operatorname{Cov}\!\left(\hat{\boldsymbol{\vartheta}}\right)=\left(\mathbf{X}^{\mathsf{T}}\mathbf{X}\right)^{-1}\hat{\sigma}^2,\qquad \hat{\sigma}^2=\frac{\left\|\mathbf{X}\hat{\boldsymbol{\vartheta}}-\mathbf{y}\right\|^2}{N-k}$$</div>
+<p class="why"><b>標準誤。</b>$N$ 是方程列數、$k$ 是未知數個數；對角元素開根號即輸出中的 <code>std_err</code>。它只反映統計誤差，不含系統偏差。</p>
+</div>
+
+<div class="note">
+最後檢查：$a>0$、$c>0$、$p>0$、$ac-b^2>0$、$c_1,c_2\ge0$（有庫侖摩擦時另需 $c_{f1},c_{f2}\ge0$）。不滿足時 <code>fit_params.py</code> 會警告，<code>chaos_analysis.py</code> 會拒絕使用這組參數。
+</div>
+
+</body>
+</html>
